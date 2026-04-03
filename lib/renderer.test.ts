@@ -6,8 +6,14 @@
  * Full visual tests are in examples/renderer-demo.html
  */
 
-import { describe, expect, test } from 'bun:test';
-import { DEFAULT_THEME } from './renderer';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { CanvasRenderer, DEFAULT_THEME } from './renderer';
+
+const originalGetContext = HTMLCanvasElement.prototype.getContext;
+
+afterEach(() => {
+  HTMLCanvasElement.prototype.getContext = originalGetContext;
+});
 
 describe('CanvasRenderer', () => {
   describe('Default Theme', () => {
@@ -59,6 +65,51 @@ describe('CanvasRenderer', () => {
       expect(DEFAULT_THEME.foreground).toMatch(hexPattern);
       expect(DEFAULT_THEME.background).toMatch(hexPattern);
       expect(DEFAULT_THEME.cursor).toMatch(hexPattern);
+    });
+  });
+
+  describe('Font metrics', () => {
+    test('snaps metrics to device pixel boundaries for non-integer DPR', () => {
+      HTMLCanvasElement.prototype.getContext = function (contextType: string) {
+        if (contextType !== '2d') {
+          return originalGetContext.call(this, contextType);
+        }
+
+        return {
+          canvas: this,
+          fillStyle: '#000000',
+          strokeStyle: '#000000',
+          font: '12px monospace',
+          textAlign: 'left',
+          textBaseline: 'alphabetic',
+          globalAlpha: 1,
+          lineWidth: 1,
+          measureText: () => ({
+            width: 7.2,
+            actualBoundingBoxAscent: 9.1,
+            actualBoundingBoxDescent: 2.2,
+          }),
+          fillRect: () => {},
+          fillText: () => {},
+          beginPath: () => {},
+          moveTo: () => {},
+          lineTo: () => {},
+          stroke: () => {},
+          scale: () => {},
+        } as any;
+      };
+
+      const renderer = new CanvasRenderer(document.createElement('canvas'), {
+        fontSize: 12,
+        fontFamily: 'monospace',
+        devicePixelRatio: 1.5,
+      });
+
+      expect(renderer.getMetrics()).toEqual({
+        width: 22 / 3,
+        height: 40 / 3,
+        baseline: 32 / 3,
+      });
     });
   });
 });
